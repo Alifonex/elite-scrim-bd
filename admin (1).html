@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ELITE SCRIM BD | Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#090a0f;--panel:#141620;--line:#292d3a;--red:#ff3545;--muted:#a4a8b5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font:16px Arial,sans-serif}
+header{padding:20px 5%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+h1,h2,h3{margin-top:0}header b{letter-spacing:2px}header span{color:var(--red)}
+main{max-width:1150px;margin:30px auto;padding:0 18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;margin-bottom:20px}
+input,select,textarea{width:100%;padding:12px;margin:7px 0 14px;background:#0b0d14;color:white;border:1px solid #34394a;border-radius:6px}
+button{background:var(--red);border:0;color:#fff;padding:11px 16px;border-radius:6px;cursor:pointer;font-weight:bold;margin:3px}
+button.secondary{background:#34394a}button.danger{background:#9f2631}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.stat{background:#0c0e15;border:1px solid var(--line);padding:16px;border-radius:8px}.stat strong{font-size:27px;color:var(--red);display:block}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}.tab{background:#272b38}
+table{width:100%;border-collapse:collapse;min-width:700px}th,td{padding:11px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+.tablewrap{overflow:auto}.muted{color:var(--muted)}.hidden{display:none!important}.msg{padding:10px;background:#202637;border-radius:6px;margin:10px 0}
+label{display:block;color:#d4d6df;font-size:14px}
+</style></head>
+<body>
+<header><b>ELITE <span>SCRIM BD</span> / ADMIN</b><button id="logout" class="secondary hidden">Logout</button></header>
+<main>
+<section id="setup" class="panel">
+<h2>Connect your Supabase project</h2><p class="muted">Paste your Project URL and anon/public key. These are safe for browser use when RLS is configured.</p>
+<label>Supabase Project URL</label><input id="url" placeholder="https://xxxxxxxx.supabase.co">
+<label>Supabase anon / publishable key</label><input id="key" placeholder="sb_publishable_... or anon key">
+<button id="connect">Connect</button><p class="muted">This page does not store credentials on a server. Save the config in this browser only.</p>
+</section>
+<section id="login" class="panel hidden"><h2>Admin Login</h2><label>Email</label><input id="email" type="email"><label>Password</label><input id="password" type="password"><button id="loginBtn">Login</button><div id="loginMsg" class="msg hidden"></div></section>
+<section id="app" class="hidden">
+<div class="panel"><h2>Dashboard</h2><div class="grid">
+<div class="stat"><span class="muted">Tournaments</span><strong id="countT">0</strong></div>
+<div class="stat"><span class="muted">Registrations</span><strong id="countR">0</strong></div>
+<div class="stat"><span class="muted">Pending payments</span><strong id="countP">0</strong></div>
+</div><p id="who" class="muted"></p></div>
+<div class="tabs">
+<button class="tab" data-tab="tournaments">Tournaments</button><button class="tab" data-tab="registrations">Registrations & Payments</button><button class="tab" data-tab="results">Leaderboard</button><button class="tab" data-tab="announcements">Announcements</button>
+</div>
+<section id="tournaments" class="panel">
+<h2>Tournament Manager</h2>
+<input type="hidden" id="tid">
+<div class="grid">
+<div><label>Tournament title</label><input id="ttitle" placeholder="Daily Scrim"></div>
+<div><label>Format</label><select id="tformat"><option>Squad</option><option>Duo</option><option>Solo</option></select></div>
+<div><label>Entry fee (TK)</label><input id="tfee" type="number" min="0" value="25"></div>
+<div><label>Prize pool (TK)</label><input id="tprize" type="number" min="0" value="210"></div>
+<div><label>Maximum slots</label><input id="tslots" type="number" min="1" value="12"></div>
+<div><label>Date and time</label><input id="tdate" type="datetime-local"></div>
+<div><label>Status</label><select id="tstatus"><option value="open">Open</option><option value="full">Full</option><option value="closed">Closed</option><option value="completed">Completed</option></select></div>
+<div><label>Room ID (staff-managed)</label><input id="roomid"></div>
+<div><label>Room Password (staff-managed)</label><input id="roompass"></div>
+</div>
+<label>Description</label><textarea id="tdesc" rows="2"></textarea>
+<button id="saveTournament">Save Tournament</button><button class="secondary" id="clearTournament">Clear</button>
+<div class="tablewrap"><table><thead><tr><th>Tournament</th><th>Fee</th><th>Prize</th><th>Status</th><th>Actions</th></tr></thead><tbody id="tRows"></tbody></table></div>
+</section>
+<section id="registrations" class="panel hidden">
+<h2>Player Registrations & Payment Verification</h2><p class="muted">Verify bKash/Nagad transaction details manually before approving paid registrations.</p>
+<div class="tablewrap"><table><thead><tr><th>Player / Team</th><th>Tournament</th><th>UID / Phone</th><th>Payment</th><th>Registration</th><th>Actions</th></tr></thead><tbody id="rRows"></tbody></table></div>
+</section>
+<section id="results" class="panel hidden">
+<h2>Leaderboard Manager</h2><div class="grid">
+<div><label>Tournament</label><select id="ltournament"></select></div><div><label>Team name</label><input id="lteam"></div><div><label>Placement</label><input id="lplace" type="number" value="1"></div><div><label>Kills</label><input id="lkills" type="number" value="0"></div><div><label>Total points</label><input id="lpoints" type="number" value="0"></div>
+</div><button id="addResult">Add result</button>
+<div class="tablewrap"><table><thead><tr><th>Team</th><th>Placement</th><th>Kills</th><th>Points</th><th>Action</th></tr></thead><tbody id="lRows"></tbody></table></div>
+</section>
+<section id="announcements" class="panel hidden">
+<h2>Announcements</h2><label>Title</label><input id="atitle"><label>Message</label><textarea id="abody" rows="3"></textarea><button id="addAnnouncement">Publish announcement</button>
+<div id="aRows"></div>
+</section>
+</section>
+<div id="notice" class="msg hidden"></div>
+</main>
+<script>
+let sb=null, userProfile=null;
+const $=id=>document.getElementById(id);
+function note(s){$('notice').textContent=s;$('notice').classList.remove('hidden');}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('connect').onclick=async()=>{
+ const url=$('url').value.trim(), key=$('key').value.trim();
+ if(!url||!key)return note('Project URL and public key are required.');
+ localStorage.setItem('esb_url',url);localStorage.setItem('esb_key',key);
+ await init(url,key);
+};
+async function init(url,key){
+ sb=window.supabase.createClient(url,key);
+ $('setup').classList.add('hidden');
+ const {data:{session}}=await sb.auth.getSession();
+ if(session) await enterApp(); else $('login').classList.remove('hidden');
+}
+$('loginBtn').onclick=async()=>{
+ const {error}=await sb.auth.signInWithPassword({email:$('email').value,password:$('password').value});
+ if(error){$('loginMsg').textContent=error.message;$('loginMsg').classList.remove('hidden');return;}
+ await enterApp();
+};
+async function enterApp(){
+ $('login').classList.add('hidden');$('app').classList.add('hidden');$('logout').classList.add('hidden');
+ const {data:{user},error:authError}=await sb.auth.getUser();
+ if(authError||!user){$('login').classList.remove('hidden');note('Session error: '+(authError?.message||'No user'));return;}
+ const {data:profile,error}=await sb.from('profiles').select('*').eq('id',user.id).single();
+ if(error||!profile){$('login').classList.remove('hidden');note('Profile error: '+(error?.message||'Profile not found')+' (User ID: '+user.id+')');return;}
+ if(!['owner','moderator'].includes(profile.role)){await sb.auth.signOut();$('login').classList.remove('hidden');note('This account has no staff role. Role: '+profile.role);return;}
+ userProfile=profile;$('who').textContent='Signed in as '+(profile.display_name||user.email)+' · '+profile.role;
+ $('notice').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');
+ await refreshAll();
+}
+$('logout').onclick=async()=>{await sb.auth.signOut();location.reload();};
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('#app>section').forEach(s=>s.classList.add('hidden'));
+ $(b.dataset.tab).classList.remove('hidden');
+});
+async function refreshAll(){await loadTournaments();await loadRegistrations();await loadResults();await loadAnnouncements();}
+async function loadTournaments(){
+ const {data,error}=await sb.from('tournaments').select('*').order('created_at',{ascending:false});
+ if(error)return note(error.message);
+ $('countT').textContent=data.length;$('tRows').innerHTML='';
+ $('ltournament').innerHTML=data.map(t=>`<option value="${t.id}">${esc(t.title)}</option>`).join('');
+ data.forEach(t=>{$('tRows').insertAdjacentHTML('beforeend',`<tr><td>${esc(t.title)}</td><td>${t.entry_fee} TK</td><td>${t.prize_pool} TK</td><td>${esc(t.status)}</td><td><button class="secondary" onclick="editT('${t.id}')">Edit</button><button class="danger" onclick="deleteT('${t.id}')">Delete</button></td></tr>`);});
+}
+window.editT=async id=>{const {data}=await sb.from('tournaments').select('*').eq('id',id).single();if(!data)return;
+ $('tid').value=data.id;$('ttitle').value=data.title;$('tformat').value=data.format;$('tfee').value=data.entry_fee;$('tprize').value=data.prize_pool;$('tslots').value=data.max_slots;$('tstatus').value=data.status;$('tdesc').value=data.description;$('roomid').value=data.room_id;$('roompass').value=data.room_password;$('tdate').value=data.match_date?new Date(data.match_date).toISOString().slice(0,16):'';window.scrollTo(0,0);};
+window.deleteT=async id=>{if(!confirm('Delete this tournament and its linked records?'))return;const {error}=await sb.from('tournaments').delete().eq('id',id);if(error)note(error.message);else{note('Tournament deleted.');refreshAll();}};
+$('clearTournament').onclick=()=>['tid','ttitle','tdate','tdesc','roomid','roompass'].forEach(id=>$(id).value='');
+$('saveTournament').onclick=async()=>{
+ const obj={title:$('ttitle').value.trim(),format:$('tformat').value,entry_fee:Number($('tfee').value),prize_pool:Number($('tprize').value),max_slots:Number($('tslots').value),status:$('tstatus').value,description:$('tdesc').value,room_id:$('roomid').value,room_password:$('roompass').value,match_date:$('tdate').value?new Date($('tdate').value).toISOString():null};
+ if(!obj.title)return note('Enter a tournament title.');
+ const id=$('tid').value;const q=id?sb.from('tournaments').update(obj).eq('id',id):sb.from('tournaments').insert(obj);
+ const {error}=await q;if(error)note(error.message);else{note('Tournament saved.');$('clearTournament').click();loadTournaments();}
+};
+async function loadRegistrations(){
+ const {data,error}=await sb.from('registrations').select('*,tournaments(title)').order('created_at',{ascending:false});
+ if(error)return note(error.message);
+ $('countR').textContent=data.length;$('countP').textContent=data.filter(r=>r.payment_status==='pending'&&r.payment_method!=='Free').length;$('rRows').innerHTML='';
+ data.forEach(r=>$('rRows').insertAdjacentHTML('beforeend',`<tr><td>${esc(r.player_name)}<br><b>${esc(r.team_name)}</b></td><td>${esc(r.tournaments?.title)}</td><td>${esc(r.ff_uid)}<br>${esc(r.whatsapp)}</td><td>${esc(r.payment_method)}<br>${esc(r.sender_number)}<br>TX: ${esc(r.transaction_id)}<br><b>${esc(r.payment_status)}</b></td><td>${esc(r.registration_status)}</td><td><button onclick="verifyPay('${r.id}')">Verify payment</button><button class="secondary" onclick="approveReg('${r.id}')">Approve</button><button class="danger" onclick="rejectReg('${r.id}')">Reject</button></td></tr>`));
+}
+window.verifyPay=async id=>{const {error}=await sb.from('registrations').update({payment_status:'verified'}).eq('id',id);if(error)note(error.message);else loadRegistrations();};
+window.approveReg=async id=>{const {data:r}=await sb.from('registrations').select('*,tournaments(max_slots)').eq('id',id).single();if(!r)return;
+ if(r.payment_method!=='Free'&&r.payment_status!=='verified')return note('Verify payment before approval.');
+ const {count}=await sb.from('registrations').select('*',{count:'exact',head:true}).eq('tournament_id',r.tournament_id).eq('registration_status','approved');
+ if((count||0)>=r.tournaments.max_slots)return note('No slots available.');
+ const {error}=await sb.from('registrations').update({registration_status:'approved',slot_number:(count||0)+1}).eq('id',id);if(error)note(error.message);else{note('Registration approved.');loadRegistrations();}
+};
+window.rejectReg=async id=>{const {error}=await sb.from('registrations').update({registration_status:'rejected'}).eq('id',id);if(error)note(error.message);else loadRegistrations();};
+async function loadResults(){
+ const {data,error}=await sb.from('leaderboard').select('*,tournaments(title)').order('points',{ascending:false});
+ if(error)return note(error.message);$('lRows').innerHTML='';
+ data.forEach(r=>$('lRows').insertAdjacentHTML('beforeend',`<tr><td>${esc(r.team_name)} <small>${esc(r.tournaments?.title)}</small></td><td>${r.placement}</td><td>${r.kills}</td><td>${r.points}</td><td><button class="danger" onclick="delResult('${r.id}')">Delete</button></td></tr>`));
+}
+$('addResult').onclick=async()=>{const obj={tournament_id:$('ltournament').value,team_name:$('lteam').value.trim(),placement:Number($('lplace').value),kills:Number($('lkills').value),points:Number($('lpoints').value)};if(!obj.tournament_id||!obj.team_name)return note('Select tournament and enter team name.');const {error}=await sb.from('leaderboard').insert(obj);if(error)note(error.message);else{note('Result added.');$('lteam').value='';loadResults();}};
+window.delResult=async id=>{const {error}=await sb.from('leaderboard').delete().eq('id',id);if(error)note(error.message);else loadResults();};
+async function loadAnnouncements(){const {data,error}=await sb.from('announcements').select('*').order('created_at',{ascending:false});if(error)return note(error.message);$('aRows').innerHTML=data.map(a=>`<div class="msg"><b>${esc(a.title)}</b><p>${esc(a.body)}</p><button class="danger" onclick="delAnnouncement('${a.id}')">Delete</button></div>`).join('');}
+$('addAnnouncement').onclick=async()=>{const {error}=await sb.from('announcements').insert({title:$('atitle').value.trim(),body:$('abody').value.trim()});if(error)note(error.message);else{$('atitle').value='';$('abody').value='';loadAnnouncements();}};
+window.delAnnouncement=async id=>{const {error}=await sb.from('announcements').delete().eq('id',id);if(error)note(error.message);else loadAnnouncements();};
+const savedUrl=localStorage.getItem('esb_url'),savedKey=localStorage.getItem('esb_key');if(savedUrl&&savedKey){$('url').value=savedUrl;$('key').value=savedKey;init(savedUrl,savedKey);}
+</script></body></html>
