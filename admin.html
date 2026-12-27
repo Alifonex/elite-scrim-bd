@@ -98,8 +98,29 @@ $('loginBtn').onclick=async()=>{
 };
 async function enterApp(){
  $('login').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');
- const {data:{user}}=await sb.auth.getUser();
- const {data:profile,error}=await sb.from('profiles').select('*').eq('id',user.id).single();
+const {data:profile,error}=await sb
+  .from('profiles')
+  .select('id,display_name,role')
+  .eq('id',user.id)
+  .maybeSingle();
+
+if(error){
+  $('app').classList.add('hidden');
+  $('login').classList.remove('hidden');
+  return note('Profile error: '+error.message);
+}
+
+if(!profile){
+  $('app').classList.add('hidden');
+  $('login').classList.remove('hidden');
+  return note('Your profile was not found. Check your Supabase user ID.');
+}
+
+if(!['owner','moderator'].includes(profile.role)){
+  $('app').classList.add('hidden');
+  $('login').classList.remove('hidden');
+  return note('Your role is: '+profile.role);
+}
  if(error||!profile||!['owner','moderator'].includes(profile.role)){await sb.auth.signOut();$('app').classList.add('hidden');$('login').classList.remove('hidden');return note('This account has no staff role. Ask the owner to grant access.');}
  userProfile=profile;$('who').textContent='Signed in as '+(profile.display_name||user.email)+' · '+profile.role;
  await refreshAll();
